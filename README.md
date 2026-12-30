@@ -35,9 +35,19 @@ Siga exatamente esta sequência ao iniciar um novo projeto:
    - Faça o commit inicial de bootstrap na branch principal do novo projeto.
 6. **Iniciar o ciclo de engenharia pelo modo `planner`:**
    - O `/init` encerra com *Hard Stop* antes de qualquer código de produção.
-   - A primeira funcionalidade ou configuração de aplicação deve começar obrigatoriamente pelo modo **`planner`** (`.agents/skills/planner/SKILL.md`), seguindo o fluxo completo:
+   - A primeira funcionalidade ou configuração de aplicação deve começar obrigatoriamente pelo modo **`planner`** (`.agents/skills/planner/SKILL.md`), seguindo o fluxo completo com disciplina TDD (`Red → Green → Refactor`):
      ```text
-     planner -> coder -> qa -> handoff-ops (condicional / no-op)
+     planner -> coder [Modo 1: implement] -> qa
+        ^                                     |
+        |      +--- CHANGES_REQUESTED --------+
+        |      v                              |
+        |   coder [Modo 2: fix] ---> qa       |
+        +--- (mudança de escopo)              |
+                                              v (APPROVE)
+                           handoff-ops (se ativo; senão no-op)
+                                              |
+                                              v
+                                  coder [Modo 3: finalize]
      ```
 
 ---
@@ -65,6 +75,9 @@ Antes de rodar `/init`, sempre remova o remoto original (`git remote remove orig
 - `.agents/skills/` — Skills da máquina de estados:
   - [`init/SKILL.md`](.agents/skills/init/SKILL.md) — Bootstrap e *self-patch* controlado.
   - [`planner/SKILL.md`](.agents/skills/planner/SKILL.md) — Planejamento TDD e geração de `.agents/ACTIVE_PLAN.md` (sem código de produção).
-  - [`coder/SKILL.md`](.agents/skills/coder/SKILL.md) — Implementação TDD, Hard Cap de 3 tentativas, higiene pré-PR e expurgo de roadmaps concluídos.
-  - [`qa/SKILL.md`](.agents/skills/qa/SKILL.md) — Auditoria 100% estática de `git diff` com veredito `APPROVE` / `CHANGES_REQUESTED` em `.agents/QA_REPORT.md`.
-  - [`handoff-ops/SKILL.md`](.agents/skills/handoff-ops/SKILL.md) — Operações pós-QA condicionais (*no-op* automático quando não há alvo operacional).
+  - [`coder/SKILL.md`](.agents/skills/coder/SKILL.md) — Roteador em 3 modos sob disciplina TDD (`Red → Green → Refactor`), Hard Cap de 3 tentativas, integração Git direta e higienização pós-aprovação, com módulos de *progressive disclosure* em `.agents/skills/coder/references/`:
+    - [`references/mode-1-implement.md`](.agents/skills/coder/references/mode-1-implement.md) — **Modo 1 (`implement`)**: implementação TDD a partir de `.agents/ACTIVE_PLAN.md` e higiene pré-QA.
+    - [`references/mode-2-fix.md`](.agents/skills/coder/references/mode-2-fix.md) — **Modo 2 (`fix`)**: correção cirúrgica sob TDD de achados `CHANGES_REQUESTED` de `.agents/QA_REPORT.md`.
+    - [`references/mode-3-finalize.md`](.agents/skills/coder/references/mode-3-finalize.md) — **Modo 3 (`finalize`)**: verificação final, push + PR (ou merge local `--no-ff` sem `origin`) e higienização dos artefatos efêmeros pós-`APPROVE`.
+  - [`qa/SKILL.md`](.agents/skills/qa/SKILL.md) — Auditoria 100% estática de `git diff` (incluindo cobertura dos cenários TDD) com veredito `APPROVE` / `CHANGES_REQUESTED` em `.agents/QA_REPORT.md`.
+  - [`handoff-ops/SKILL.md`](.agents/skills/handoff-ops/SKILL.md) — Operações pós-QA condicionais executadas antes do `coder` Modo 3 quando ativas (*no-op* automático quando não há alvo operacional).

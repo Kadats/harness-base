@@ -24,9 +24,12 @@ Este arquivo é a constituição operacional deste repositório. Todo agente dev
 5. **Progressive Disclosure via Obsidian**
    - O ponto de entrada único da documentação é [`docs/00-Index-MOC.md`](docs/00-Index-MOC.md).
    - Nunca carregar toda a pasta `docs/` preventivamente. Leia primeiro o índice MOC e abra **apenas** as notas diretamente vinculadas à tarefa atual.
-6. **Higiene de Artefatos Temporários**
+6. **Disciplina TDD (`Red → Green → Refactor`)**
+   - Toda implementação comportamental ou correção de bug deve seguir estritamente o ciclo **TDD**: escrever e executar primeiro um teste que falha (**Red**) confirmando o requisito ou defeito, implementar o código mínimo para passar (**Green**) e refatorar mantendo a suíte verde (**Refactor**).
+   - É **proibido** escrever código de produção comportamental antes do passo **Red** (exceção controlada apenas para ajustes puramente documentais/estilo sem impacto comportamental ou repositórios sem runtime/test runner, mantendo a verificação integral aplicável).
+7. **Higiene de Artefatos Temporários**
    - Artefatos efêmeros de execução (`.agents/ACTIVE_PLAN.md`, `.agents/QA_REPORT.md`, `.agents/SPRINT_ROADMAP.md`) são ignorados pelo Git e nunca devem ser versionados.
-   - Quando um roadmap efêmero de sprint (`.agents/SPRINT_ROADMAP.md`) tiver todas as suas tasks concluídas, ele deve ser deletado pelo `coder` no fechamento da última task.
+   - Somente no fechamento pós-aprovação (**`coder` Modo 3 — `finalize`**), após verificação final e integração Git bem-sucedida, o agente deve deletar `.agents/ACTIVE_PLAN.md` e `.agents/QA_REPORT.md`, atualizar `.agents/SPRINT_ROADMAP.md` (marcando a task atual como `- [x]`) e deletar `.agents/SPRINT_ROADMAP.md` imediatamente quando todas as tasks estiverem concluídas.
 
 ---
 
@@ -38,19 +41,28 @@ Toda mudança neste repositório segue uma máquina de estados estrita. Cada mod
 [Novo Projeto] -> init (bootstrap & self-patch de slots)
                      |
                      v
-[Nova Demanda] -> planner -> coder -> qa -> handoff-ops (condicional)
-                     ^        ^        |
-                     |        +-- CHANGES_REQUESTED --+
-                     +-------- (escopo alterado) -----+
+[Nova Demanda] -> planner -> coder [Modo 1: implement] -> qa
+                     ^                                     |
+                     |      +--- CHANGES_REQUESTED --------+
+                     |      v                              |
+                     |   coder [Modo 2: fix] ---> qa       |
+                     +--- (mudança de escopo)              |
+                                                           v (APPROVE)
+                                        handoff-ops (se HAS_OPS_TARGET=true e ops_required=true; senão no-op)
+                                                           |
+                                                           v
+                                               coder [Modo 3: finalize]
 ```
+
+> **Exceção controlada de branch no Modo 3 (`finalize`):** Mesmo com `ALLOW_DIRECT_MAIN: false`, quando o repositório **não** possui remoto `origin`, o `coder` Modo 3 tem permissão exclusiva para realizar merge local controlado (`git merge --no-ff`) da branch de trabalho aprovada na `<MAIN_BRANCH>` e remover a branch mesclada. Commits diretos avulsos na branch principal continuam estritamente proibidos.
 
 | Modo | Skill | Responsabilidade Principal | Restrição Inviolável (Hard Stop) |
 | :--- | :--- | :--- | :--- |
 | **`init`** | `.agents/skills/init/SKILL.md` | Entrevista de descoberta, *self-patch* restrito a `HARNESS:PROJECT_SLOTS`, inicialização do vault Obsidian e registro em `docs/decisions/`. | **Proibido** escrever código de produção ou alterar regras fora de `HARNESS:PROJECT_SLOTS`. |
-| **`planner`** | `.agents/skills/planner/SKILL.md` | Análise arquitetural, criação de `.agents/SPRINT_ROADMAP.md` (se demanda grande) e geração de `.agents/ACTIVE_PLAN.md` com cenários TDD e flag `ops_required`. | **Proibido** criar ou editar código de produção ou testes executáveis. |
-| **`coder`** | `.agents/skills/coder/SKILL.md` | Execução estrita de `.agents/ACTIVE_PLAN.md` em ciclo TDD, respeito ao Hard Cap de tentativas, higiene pré-PR e expurgo de `.agents/SPRINT_ROADMAP.md` ao final. | **Proibido** fugir do plano ativo ou insistir após o Hard Cap sem escalar ao humano. |
-| **`qa`** | `.agents/skills/qa/SKILL.md` | Auditoria estática de `git diff` contra `.agents/ACTIVE_PLAN.md` e invariantes, gerando `.agents/QA_REPORT.md`. | **Proibido** executar testes, linters, typecheck ou builds (100% auditoria estática). |
-| **`handoff-ops`** | `.agents/skills/handoff-ops/SKILL.md` | Checklist e execução de passos operacionais pós-aprovação (deploy, containers, migrações, persistência). | **No-op obrigatório** quando `ops_required: false` ou quando o projeto não possui runtime/deploy configurado. |
+| **`planner`** | `.agents/skills/planner/SKILL.md` | Análise arquitetural, criação de `.agents/SPRINT_ROADMAP.md` (se demanda grande) e geração de `.agents/ACTIVE_PLAN.md` com cenários TDD (`Red → Green → Refactor`) e flag `ops_required`. | **Proibido** criar ou editar código de produção ou testes executáveis. |
+| **`coder`** | `.agents/skills/coder/SKILL.md` (+ `references/mode-*.md`) | Roteador em 3 modos: **Modo 1 (`implement`)** — implementação TDD a partir de `.agents/ACTIVE_PLAN.md`; **Modo 2 (`fix`)** — correção cirúrgica sob TDD de `CHANGES_REQUESTED`; **Modo 3 (`finalize`)** — testes finais, integração Git direta (push+PR com `origin` ou merge `--no-ff` local sem `origin`) e higienização dos artefatos efêmeros pós-`APPROVE`. | **Proibido** pular o ciclo TDD, fugir do plano ativo, insistir após o Hard Cap (3/3) sem escalar, ou deletar artefatos efêmeros antes do Modo 3 com verificação/integração bem-sucedidas. |
+| **`qa`** | `.agents/skills/qa/SKILL.md` | Auditoria estática de `git diff` contra `.agents/ACTIVE_PLAN.md` (incluindo cobertura dos cenários TDD) e invariantes, gerando `.agents/QA_REPORT.md` (`APPROVE` / `CHANGES_REQUESTED`). | **Proibido** executar testes, linters, typecheck ou builds (100% auditoria estática). |
+| **`handoff-ops`** | `.agents/skills/handoff-ops/SKILL.md` | Operações pós-QA condicionais executadas após `APPROVE` e **antes** do `coder` Modo 3 (enquanto `ACTIVE_PLAN.md` e `QA_REPORT.md` ainda existem). | **No-op obrigatório** quando `ops_required: false` ou `HAS_OPS_TARGET: false`, seguindo direto para `coder` Modo 3 (`finalize`). |
 
 ---
 
